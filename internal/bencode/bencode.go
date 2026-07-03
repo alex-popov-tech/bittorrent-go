@@ -12,6 +12,7 @@ import (
 // - i52e -> 52
 // - i-52e -> -52
 // - l5:helloi52ee -> ["hello", 52]
+// - d3:foo3:bar5:helloi52ee -> {"hello": 52, "foo":"bar"}
 func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
 	firstByte := rune(input[pointer])
 
@@ -89,8 +90,32 @@ func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
 			pointer = p
 		}
 		return res, pointer, nil
+	// dict
+	case firstByte == 'd':
+		res := map[string]interface{}{}
+		pointer++
+		for {
+			if input[pointer] == 'e' {
+				pointer++
+				break
+			}
+			key, p, err := ParseSingleValue(input, pointer)
+			if err != nil {
+				return nil, 0, err
+			}
+			if _, ok := key.(string); !ok {
+				return nil, 0, fmt.Errorf("expected dict key to be string, but was %T", key)
+			}
 
+			val, p, err := ParseSingleValue(input, p)
+			if err != nil {
+				return nil, 0, err
+			}
+			res[key.(string)] = val
+			pointer = p
+		}
+		return res, pointer, nil
 	default:
-		return "", 0, fmt.Errorf("Only strings, integers and lists are supported at the moment")
+		return "", 0, fmt.Errorf("Only strings, integers, lists and dicts are supported at the moment")
 	}
 }
