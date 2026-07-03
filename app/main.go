@@ -28,6 +28,26 @@ func main() {
 
 		jsonOutput, _ := json.Marshal(decoded)
 		fmt.Println(string(jsonOutput))
+	} else if command == "info" {
+		filePath := os.Args[2]
+		fileb, err := os.ReadFile(filePath)
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		parsed, _, err := bencode.ParseSingleValue(string(fileb), 0)
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+
+		info, _ := parsed.(map[string]interface{})
+
+		trackerUrl := info["announce"].(string)
+		length := info["info"].(map[string]interface{})["length"].(int)
+		fmt.Printf("Tracker URL: %s\n", trackerUrl)
+		fmt.Printf("Length: %d\n", int(length))
+
 	} else {
 		fmt.Println("Unknown command: " + command)
 		os.Exit(1)
