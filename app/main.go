@@ -4,77 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strconv"
-	"unicode"
-	// bencode "github.com/jackpal/bencode-go" // Available if you need it!
+
+	"github.com/codecrafters-io/bittorrent-starter-go/internal/bencode"
 )
 
 // Ensures gofmt doesn't remove the "os" encoding/json import (feel free to remove this!)
 var _ = json.Marshal
-
-// Example:
-// - 5:hello -> hello
-// - 10:hello12345 -> hello12345
-// - i52e -> 52
-// - i-52e -> -52
-
-func decodeBencode(bencodedString string) (interface{}, error) {
-	firstByte := rune(bencodedString[0])
-	switch {
-	case unicode.IsDigit(firstByte):
-
-		var firstColonIndex int
-
-		for i := 0; i < len(bencodedString); i++ {
-			if bencodedString[i] == ':' {
-				firstColonIndex = i
-				break
-			}
-		}
-
-		lengthStr := bencodedString[:firstColonIndex]
-
-		length, err := strconv.Atoi(lengthStr)
-		if err != nil {
-			return "", err
-		}
-
-		return bencodedString[firstColonIndex+1 : firstColonIndex+1+length], nil
-	case firstByte == 'i':
-		isNegative := rune(bencodedString[1]) == '-'
-		var firstDigitIndex int
-		if isNegative {
-			firstDigitIndex = 2
-		} else {
-			firstDigitIndex = 1
-		}
-
-		digits := []byte{}
-		for i := firstDigitIndex; i < len(bencodedString); i++ {
-			if rune(bencodedString[i]) == 'e' {
-				break
-			} else if unicode.IsDigit(rune(bencodedString[i])) {
-				digits = append(digits, bencodedString[i])
-			} else {
-				return nil, fmt.Errorf("expected to have digit or 'e' but got: %s", bencodedString[i])
-			}
-		}
-
-		res, err := strconv.Atoi(string(digits))
-		if err != nil {
-			return nil, err
-		}
-
-		if isNegative {
-			return -res, nil
-		} else {
-			return res, nil
-		}
-
-	default:
-		return "", fmt.Errorf("Only strings are supported at the moment")
-	}
-}
 
 func main() {
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -85,7 +20,7 @@ func main() {
 	if command == "decode" {
 		bencodedValue := os.Args[2]
 
-		decoded, err := decodeBencode(bencodedValue)
+		decoded, _, err := bencode.ParseSingleValue(bencodedValue, 0)
 		if err != nil {
 			fmt.Println(err)
 			return
