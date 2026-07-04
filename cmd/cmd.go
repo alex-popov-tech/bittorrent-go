@@ -63,5 +63,14 @@ func info(torrentFilePath string) {
 	shaBytes := sha1.Sum([]byte(infoBencode))
 	hexSha := hex.EncodeToString(shaBytes[:])
 	fmt.Printf("Info Hash: %s\n", hexSha)
-	fmt.Printf("%d\n", data["info"])
+
+	pieceLength := data["info"].(map[string]interface{})["piece length"].(int)
+	fmt.Printf("Piece Length: %d\n", pieceLength)
+
+	pieceHashes := data["info"].(map[string]interface{})["pieces"].(string)
+	fmt.Println("Piece Hashes:")
+	for i := 0; i < len(pieceHashes); i += 20 {
+		shaBytes := pieceHashes[i : i+20]
+		fmt.Printf("%s\n", hex.EncodeToString([]byte(shaBytes)))
+	}
 }
