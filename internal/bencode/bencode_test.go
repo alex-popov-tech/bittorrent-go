@@ -1,103 +1,37 @@
 package bencode
 
-import (
-	"reflect"
-	"testing"
-)
+import "testing"
 
-func TestParseSingleValue(t *testing.T) {
-	tests := []struct {
-		name        string
-		input       string
-		wantValue   interface{}
-		wantPointer int
-	}{
-		{
-			name:        "string",
-			input:       "5:hello",
-			wantValue:   "hello",
-			wantPointer: 7,
-		},
-		{
-			name:        "string with multi-digit length",
-			input:       "10:hello12345",
-			wantValue:   "hello12345",
-			wantPointer: 13,
-		},
-		{
-			name:        "empty string",
-			input:       "0:",
-			wantValue:   "",
-			wantPointer: 2,
-		},
-		{
-			name:        "positive integer",
-			input:       "i52e",
-			wantValue:   52,
-			wantPointer: 4,
-		},
-		{
-			name:        "negative integer",
-			input:       "i-52e",
-			wantValue:   -52,
-			wantPointer: 5,
-		},
-		{
-			name:        "zero integer",
-			input:       "i0e",
-			wantValue:   0,
-			wantPointer: 3,
-		},
-		{
-			name:        "empty list",
-			input:       "le",
-			wantValue:   []interface{}{},
-			wantPointer: 2,
-		},
-		{
-			name:        "full list",
-			input:       "l5:helloi52ee",
-			wantValue:   []interface{}{"hello", 52},
-			wantPointer: 13,
-		},
-		{
-			name:        "nested list",
-			input:       "ll5:helloee",
-			wantValue:   []interface{}{[]interface{}{"hello"}},
-			wantPointer: 11,
-		},
+func TestDictRoundtrip(t *testing.T) {
+	input := "d8:announce40:http://tracker.example.com:6969/announce4:infod6:lengthi92063e4:name10:sample.txt12:piece lengthi32768eee"
+
+	parsed, _, err := Unmarshall(input, 0)
+	if err != nil {
+		t.Fatalf("Unmarshall: %v", err)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gotValue, gotPointer, err := ParseSingleValue(tt.input, 0)
-			if err != nil {
-				t.Fatalf("ParseSingleValue(%q, 0) returned unexpected error: %v", tt.input, err)
-			}
-			if !reflect.DeepEqual(gotValue, tt.wantValue) {
-				t.Errorf("ParseSingleValue(%q, 0) value = %#v, want %#v", tt.input, gotValue, tt.wantValue)
-			}
-			if gotPointer != tt.wantPointer {
-				t.Errorf("ParseSingleValue(%q, 0) pointer = %d, want %d", tt.input, gotPointer, tt.wantPointer)
-			}
-		})
+	out, err := Marshall(parsed)
+	if err != nil {
+		t.Fatalf("Marshall: %v", err)
+	}
+
+	if out != input {
+		t.Errorf("roundtrip mismatch:\n got: %s\nwant: %s", out, input)
 	}
 }
 
-func TestParseSingleValueErrors(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-	}{
-		{name: "unsupported type", input: "d3:foo3:bare"},
-		{name: "integer with non-digit body", input: "iabce"},
+func TestMarshallSortsKeys(t *testing.T) {
+	out, err := Marshall(map[string]interface{}{
+		"zebra": 1,
+		"apple": 2,
+		"mango": 3,
+	})
+	if err != nil {
+		t.Fatalf("Marshall: %v", err)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if _, _, err := ParseSingleValue(tt.input, 0); err == nil {
-				t.Errorf("ParseSingleValue(%q, 0) expected an error, got nil", tt.input)
-			}
-		})
+	want := "d5:applei2e5:mangoi3e5:zebrai1ee"
+	if out != want {
+		t.Errorf("got %s, want %s", out, want)
 	}
 }

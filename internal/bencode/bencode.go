@@ -2,6 +2,7 @@ package bencode
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"unicode"
 )
@@ -13,7 +14,7 @@ import (
 // - i-52e -> -52
 // - l5:helloi52ee -> ["hello", 52]
 // - d3:foo3:bar5:helloi52ee -> {"hello": 52, "foo":"bar"}
-func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
+func Unmarshall(input string, pointer int) (interface{}, int, error) {
 	firstByte := rune(input[pointer])
 
 	switch {
@@ -82,7 +83,7 @@ func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
 				pointer++
 				break
 			}
-			val, p, err := ParseSingleValue(input, pointer)
+			val, p, err := Unmarshall(input, pointer)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -99,7 +100,7 @@ func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
 				pointer++
 				break
 			}
-			key, p, err := ParseSingleValue(input, pointer)
+			key, p, err := Unmarshall(input, pointer)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -107,7 +108,7 @@ func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
 				return nil, 0, fmt.Errorf("expected dict key to be string, but was %T", key)
 			}
 
-			val, p, err := ParseSingleValue(input, p)
+			val, p, err := Unmarshall(input, p)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -116,6 +117,54 @@ func ParseSingleValue(input string, pointer int) (interface{}, int, error) {
 		}
 		return res, pointer, nil
 	default:
-		return "", 0, fmt.Errorf("Only strings, integers, lists and dicts are supported at the moment")
+		return "", 0, fmt.Errorf(
+			"Only strings, integers, lists and dicts are supported at the moment",
+		)
+	}
+}
+
+func Marshall(value interface{}) (string, error) {
+	switch it := value.(type) {
+	case string:
+		return fmt.Sprintf("%d:%s", len(it), it), nil
+	case int:
+		return fmt.Sprintf("i%de", value), nil
+	case []interface{}:
+		res := "l"
+		for _, v := range it {
+			val, err := Marshall(v)
+			if err != nil {
+				return "", err
+			}
+			res += val
+		}
+		res += "e"
+		return res, nil
+	case map[string]interface{}:
+		keys := make([]string, 0, len(it))
+		for k := range it {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+
+		res := "d"
+		for _, k := range keys {
+			key, err := Marshall(k)
+			if err != nil {
+				return "", err
+			}
+			res += key
+			val, err := Marshall(it[k])
+			if err != nil {
+				return "", err
+			}
+			res += val
+		}
+		res += "e"
+		return res, nil
+	default:
+		return "", fmt.Errorf(
+			"Only strings, integers, lists and dicts are supported at the moment",
+		)
 	}
 }
