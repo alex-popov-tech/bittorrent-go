@@ -1,13 +1,15 @@
 package cmd
 
 import (
-	"crypto/sha1"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 
 	"github.com/codecrafters-io/bittorrent-starter-go/internal/bencode"
+	"github.com/codecrafters-io/bittorrent-starter-go/internal/network"
+	"github.com/codecrafters-io/bittorrent-starter-go/internal/torrentfile"
 )
 
 func Dispatch(args []string) {
@@ -25,6 +27,8 @@ func Dispatch(args []string) {
 		fmt.Println(string(jsonOutput))
 	case "info":
 		info(args[1])
+	case "peers":
+		peers(args[1])
 	default:
 		fmt.Println("Unknown command: " + command)
 		os.Exit(1)
@@ -42,35 +46,54 @@ func info(torrentFilePath string) {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	parsed, _, err := bencode.Unmarshall(string(fileb), 0)
+	tf, err := torrentfile.ParseTorrentFile(fileb)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+	fmt.Printf("Tracker URL: %s\n", tf.Announce)
+	fmt.Printf("Length: %d\n", tf.Info.Length)
+	fmt.Printf("Info Hash: %s\n", hex.EncodeToString(tf.InfoSha))
 
-	data, _ := parsed.(map[string]interface{})
+	fmt.Printf("Piece Length: %d\n", tf.Info.PieceLength)
 
-	trackerUrl := data["announce"].(string)
-	length := data["info"].(map[string]interface{})["length"].(int)
-	fmt.Printf("Tracker URL: %s\n", trackerUrl)
-	fmt.Printf("Length: %d\n", int(length))
-
-	infoBencode, err := bencode.Marshall(data["info"])
-	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
-	}
-	shaBytes := sha1.Sum([]byte(infoBencode))
-	hexSha := hex.EncodeToString(shaBytes[:])
-	fmt.Printf("Info Hash: %s\n", hexSha)
-
-	pieceLength := data["info"].(map[string]interface{})["piece length"].(int)
-	fmt.Printf("Piece Length: %d\n", pieceLength)
-
-	pieceHashes := data["info"].(map[string]interface{})["pieces"].(string)
 	fmt.Println("Piece Hashes:")
-	for i := 0; i < len(pieceHashes); i += 20 {
-		shaBytes := pieceHashes[i : i+20]
-		fmt.Printf("%s\n", hex.EncodeToString([]byte(shaBytes)))
+	for _, it := range tf.Info.Pieces {
+		fmt.Printf("%s\n", it)
+	}
+}
+
+func peers(torrentFilePath string) {
+	fileb, err := os.ReadFile(torrentFilePath)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	tf, err := torrentfile.ParseTorrentFile(fileb)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	// gerenate random 20 byte string id
+	peerId := make([]byte, 20)
+	_, _ = rand.Read(peerId)
+	interval, peers, err := network.DiscoverPeers(
+		tf.Announce,
+		tf.InfoSha,
+		6881,
+		0,
+		0,
+		tf.Info.Length,
+		1,
+	)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	fmt.Printf("Interval: %d\n", interval)
+	fmt.Println("Peers:")
+	for _, it := range peers {
+		fmt.Printf("%s\n", it)
 	}
 }
