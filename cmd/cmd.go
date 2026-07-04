@@ -63,4 +63,5 @@ func info(torrentFilePath string) {
 	shaBytes := sha1.Sum([]byte(infoBencode))
 	hexSha := hex.EncodeToString(shaBytes[:])
 	fmt.Printf("Info Hash: %s\n", hexSha)
+	fmt.Printf("%d\n", data["info"])
 }
