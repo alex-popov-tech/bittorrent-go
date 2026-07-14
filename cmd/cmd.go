@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 
@@ -33,32 +34,12 @@ func Dispatch(args []string) {
 	case "handshake":
 		handshake(args[1], args[2])
 	case "download_piece":
-		// download_piece -o /tmp/test-piece sample.torrent <piece_index>
-		outputFilepath := args[2]
-		torrentFilePath := args[3]
-		pieceIndex, _ := strconv.Atoi(args[4])
-		t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
-		if err = t.Start([]int{pieceIndex}); err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
+		downloadPiece(args[1:])
 	case "download":
-		// download -o /tmp/test.txt sample.torrent
-		outputFilepath := args[2]
-		torrentFilePath := args[3]
-		t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
-		if err = t.Start(nil); err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
+		download(args[1:])
+	case "magnet_parse":
+		magnetParse(args[1:])
+
 	default:
 		fmt.Println("Unknown command: " + command)
 		os.Exit(1)
@@ -144,4 +125,45 @@ func handshake(torrentFilePath string, peer string) {
 	defer conn.Close()
 
 	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
+}
+
+func downloadPiece(args []string) {
+	// download_piece -o /tmp/test-piece sample.torrent <piece_index>
+	outputFilepath := args[1]
+	torrentFilePath := args[2]
+	pieceIndex, _ := strconv.Atoi(args[3])
+	t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	if err = t.Start([]int{pieceIndex}); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+}
+
+func download(args []string) {
+	// download -o /tmp/test.txt sample.torrent
+	outputFilepath := args[1]
+	torrentFilePath := args[2]
+	t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	if err = t.Start(nil); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+}
+
+func magnetParse(args []string) {
+	// 		magnet:?xt=urn:btih:ad42ce8109f54c99613ce38f9b4d87e70f24a165&dn=magnet1.gif&tr=http%3A%2F%2Fbittorrent-test-tracker.codecrafters.io%2Fannounce
+	//     xt: urn:btih: followed by the 40-char hex-encoded info hash (example: urn:btih:ad42ce8109f54c99613ce38f9b4d87e70f24a165)
+	//     dn: The name of the file to be downloaded (example: magnet1.gif)
+	//     tr: The tracker URL (example: http://bittorrent-test-tracker.codecrafters.io/announce)
+	url, _ := url.Parse(args[0])
+	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
+	fmt.Println("Tracker URL:", url.Query().Get("tr"))
 }
