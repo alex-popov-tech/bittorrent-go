@@ -44,11 +44,18 @@ func NewTorrent(torrentFilePath string, outputFilepath string) (*Torrent, error)
 	return t, nil
 }
 
-// temporary Pass pieces to download
+// Start downloads the given pieces into the output file.
+// nil means "download everything".
 func (t *Torrent) Start(piecesToDownload []int) error {
 	// TODO: add current state checking, if download is not from scratch
 	// for now just pretend we don't have anything
 	totalPiecesCount := len(t.file.Info.Pieces)
+	if piecesToDownload == nil {
+		piecesToDownload = make([]int, totalPiecesCount)
+		for i := range piecesToDownload {
+			piecesToDownload[i] = i
+		}
+	}
 	work := make(chan *PieceDownloadInfo, totalPiecesCount)
 	defer close(work)
 	results := make(chan PieceInfo, totalPiecesCount)
@@ -62,23 +69,6 @@ func (t *Torrent) Start(piecesToDownload []int) error {
 	}
 	defer stopPeersRefreshing()
 
-	// TODO: commented out for codecrafters
-	// for i := range totalPiecesCount {
-	// 	sha, err := hex.DecodeString(t.file.Info.Pieces[i])
-	// 	if err != nil {
-	// 		return fmt.Errorf("piece %d has invalid sha1 hex: %w", i, err)
-	// 	}
-	// 	// if last piece - might be short
-	// 	if i == totalPiecesCount-1 {
-	// 		l := t.file.Info.Length % t.file.Info.PieceLength
-	// 		if l == 0 {
-	// 			l = t.file.Info.PieceLength
-	// 		}
-	// 		work <- &PieceDownloadInfo{index: uint32(i), length: uint32(l), sha: sha}
-	// 	} else {
-	// 		work <- &PieceDownloadInfo{index: uint32(i), length: uint32(t.file.Info.PieceLength), sha: sha}
-	// 	}
-	// }
 	for _, i := range piecesToDownload {
 		sha, _ := hex.DecodeString(t.file.Info.Pieces[i])
 		// last piece might be short

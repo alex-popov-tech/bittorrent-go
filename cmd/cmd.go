@@ -37,12 +37,25 @@ func Dispatch(args []string) {
 		outputFilepath := args[2]
 		torrentFilePath := args[3]
 		pieceIndex, _ := strconv.Atoi(args[4])
-		torrent, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+		t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
-		if err = torrent.Start([]int{pieceIndex}); err != nil {
+		if err = t.Start([]int{pieceIndex}); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+	case "download":
+		// download -o /tmp/test.txt sample.torrent
+		outputFilepath := args[2]
+		torrentFilePath := args[3]
+		t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		if err = t.Start(nil); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
