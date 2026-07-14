@@ -9,9 +9,9 @@ import (
 )
 
 type Info struct {
-	Name        string   // file name
+	Name        string   // suggested file name
 	Length      int      // total file size in bytes
-	PieceLength int      // piece size in bytes
+	PieceLength int      // piece size in bytes ( except possibly last one )
 	Pieces      []string // pieces in sha1 hex hash format
 }
 

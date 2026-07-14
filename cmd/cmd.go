@@ -1,14 +1,15 @@
 package cmd
 
 import (
-	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/codecrafters-io/bittorrent-starter-go/internal/bencode"
 	"github.com/codecrafters-io/bittorrent-starter-go/internal/network"
+	"github.com/codecrafters-io/bittorrent-starter-go/internal/torrent"
 	"github.com/codecrafters-io/bittorrent-starter-go/internal/torrentfile"
 )
 
@@ -31,6 +32,20 @@ func Dispatch(args []string) {
 		peers(args[1])
 	case "handshake":
 		handshake(args[1], args[2])
+	case "download_piece":
+		// download_piece -o /tmp/test-piece sample.torrent <piece_index>
+		outputFilepath := args[2]
+		torrentFilePath := args[3]
+		pieceIndex, _ := strconv.Atoi(args[4])
+		torrent, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		if err = torrent.Start([]int{pieceIndex}); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 	default:
 		fmt.Println("Unknown command: " + command)
 		os.Exit(1)
@@ -77,16 +92,12 @@ func peers(torrentFilePath string) {
 		os.Exit(1)
 	}
 
-	// gerenate random 20 byte string id
-	peerId := make([]byte, 20)
-	_, _ = rand.Read(peerId)
-	interval, peers, err := network.DiscoverPeers(
-		tf.Announce,
+	interval, peers, err := network.FromTracker(tf.Announce).DiscoverPeers(
 		tf.InfoSha,
 		6881,
 		0,
 		0,
-		tf.Info.Length,
+		uint32(tf.Info.Length),
 		1,
 	)
 	if err != nil {
@@ -112,12 +123,12 @@ func handshake(torrentFilePath string, peer string) {
 		os.Exit(1)
 	}
 
-	conn, peerId, err := network.PeerHandshake(peer, tf.InfoSha)
-	defer conn.Close()
+	conn, peerId, err := network.FromPeerAddress(peer).Handshake(tf.InfoSha)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+	defer conn.Close()
 
 	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
 }
