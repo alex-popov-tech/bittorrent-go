@@ -107,7 +107,8 @@ func (p *Peer) DownloadPiece(
 	pieceSha []byte,
 ) (piece []byte, have bool, err error) {
 	if p.conn == nil {
-		conn, peerId, err := network.FromPeerAddress(p.address).Handshake(p.infoHash)
+		conn, peerId, err := network.FromPeerAddress(p.address).
+			Handshake(p.infoHash, false)
 		if err != nil {
 			return nil, false, fmt.Errorf("can't connect to peer %s: %w", p.address, err)
 		}

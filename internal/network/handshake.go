@@ -13,7 +13,7 @@ import (
 // peerAddress - string in format <ip>:<port>
 // infoHash - the info hash of the torrent ( 20-bytes version, not hex 40-bytes one )
 // returns connection, peerId, error
-func (p Peer) Handshake(infoHash []byte) (net.Conn, []byte, error) {
+func (p Peer) Handshake(infoHash []byte, extensionSupported bool) (net.Conn, []byte, error) {
 	conn, err := net.DialTimeout("tcp", p.address, DialTimeout)
 	if err != nil {
 		return nil, nil, fmt.Errorf("can't connect to peer %s: %w", p.address, err)
@@ -25,7 +25,10 @@ func (p Peer) Handshake(infoHash []byte) (net.Conn, []byte, error) {
 	//	the string BitTorrent protocol (19 bytes)
 	copy(handshakeMessage[1:20], []byte("BitTorrent protocol"))
 	//	eight reserved bytes, which are all set to zero (8 bytes)
-	//	NOP
+	//	or 20th bit flagged
+	if extensionSupported {
+		copy(handshakeMessage[20:28], []byte{0, 0, 0, 0, 0, 0b00010000, 0, 0})
+	}
 	//	sha1 infohash (20 bytes) (NOT the hexadecimal representation, which is 40 bytes long)
 	copy(handshakeMessage[28:48], infoHash)
 	//	peer id (20 bytes) (generate 20 random byte values)

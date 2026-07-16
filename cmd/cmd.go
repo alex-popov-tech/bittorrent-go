@@ -39,6 +39,8 @@ func Dispatch(args []string) {
 		download(args[1:])
 	case "magnet_parse":
 		magnetParse(args[1:])
+	case "magnet_handshake":
+		magnetHandshake(args[1:])
 
 	default:
 		fmt.Println("Unknown command: " + command)
@@ -117,7 +119,8 @@ func handshake(torrentFilePath string, peer string) {
 		os.Exit(1)
 	}
 
-	conn, peerId, err := network.FromPeerAddress(peer).Handshake(tf.InfoSha)
+	conn, peerId, err := network.FromPeerAddress(peer).
+		Handshake(tf.InfoSha, false)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -166,4 +169,45 @@ func magnetParse(args []string) {
 	url, _ := url.Parse(args[0])
 	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
 	fmt.Println("Tracker URL:", url.Query().Get("tr"))
+}
+
+func magnetHandshake(args []string) {
+	// $ ./your_program.sh magnet_handshake <magnet-link>
+	// Peer ID: 0102030405060708090a0b0c0d0e0f1011121314
+	//
+	// Your program will need to:
+	//
+	//     Parse the magnet link to get the tracker URL
+	//     Perform the tracker GET request to get a list of peers
+	//     Establish a TCP connection with a peer, and perform a handshake
+	//         In this handshake, your program will need to set the correct reserved bit to indicate support for extensions
+	//     Print the peer ID received during the handshake
+	url, _ := url.Parse(args[0])
+	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
+	fmt.Println("Tracker URL:", url.Query().Get("tr"))
+
+	trackerUrl := url.Query().Get("tr")
+	infoHash := url.Query().Get("xt")[9:]
+	infoHashBytes, err := hex.DecodeString(infoHash)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	_, peers, err := network.FromTracker(trackerUrl).DiscoverPeers(infoHashBytes, 6881, 0, 0, 1, 1)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	peer := peers[0]
+
+	conn, peerId, err := network.FromPeerAddress(peer).
+		Handshake(infoHashBytes, true)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	defer conn.Close()
+
+	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
 }
