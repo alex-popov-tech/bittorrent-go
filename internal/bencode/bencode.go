@@ -129,6 +129,10 @@ func Marshall(value interface{}) (string, error) {
 		return fmt.Sprintf("%d:%s", len(it), it), nil
 	case int:
 		return fmt.Sprintf("i%de", value), nil
+	case byte: // uint8
+		return fmt.Sprintf("i%de", it), nil
+	case uint32:
+		return fmt.Sprintf("i%de", it), nil
 	case []interface{}:
 		res := "l"
 		for _, v := range it {
@@ -140,6 +144,12 @@ func Marshall(value interface{}) (string, error) {
 		}
 		res += "e"
 		return res, nil
+	case map[string]byte:
+		converted := make(map[string]interface{}, len(it))
+		for k, v := range it {
+			converted[k] = v
+		}
+		return Marshall(converted) // recurse into the existing map logic
 	case map[string]interface{}:
 		keys := make([]string, 0, len(it))
 		for k := range it {

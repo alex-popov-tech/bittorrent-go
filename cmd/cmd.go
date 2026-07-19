@@ -199,15 +199,21 @@ func magnetHandshake(args []string) {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	peer := peers[0]
 
-	conn, peerId, err := network.FromPeerAddress(peer).
+	conn, peerId, err := network.FromPeerAddress(peers[0]).
 		Handshake(infoHashBytes, true)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
+	peer := network.FromPeerConn(conn)
 	defer conn.Close()
+
+	err = peer.ExtensionHandshake(map[string]byte{"ut_metadata": 1})
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
 
 	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
 }
