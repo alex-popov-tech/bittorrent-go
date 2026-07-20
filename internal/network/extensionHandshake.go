@@ -38,3 +38,20 @@ func (p Peer) ExtensionHandshake(extensionsIdMap map[string]byte) error {
 	}
 	return nil
 }
+
+type ExtensionHandshakePayload struct {
+	ExtensionId byte
+	Extensions  map[string]interface{}
+}
+
+func parseExtensionHandshake(message []byte) ExtensionHandshakePayload {
+	extensionId := message[5]
+	extensions, _, err := bencode.Unmarshall(string(message[6:]), 0)
+	if err != nil {
+		panic(fmt.Sprintf("can't unmarshall extensions: %v", err))
+	}
+	return ExtensionHandshakePayload{
+		ExtensionId: extensionId,
+		Extensions:  extensions.(map[string]interface{}),
+	}
+}

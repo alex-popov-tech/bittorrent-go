@@ -215,5 +215,21 @@ func magnetHandshake(args []string) {
 		os.Exit(1)
 	}
 
+	utMetadata := 0
+	for {
+		event, payload, err := peer.Read()
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		if event == "extension-handshake" {
+			p := payload.(network.ExtensionHandshakePayload)
+			m := p.Extensions["m"].(map[string]interface{})
+			utMetadata = m["ut_metadata"].(int)
+			break
+		}
+	}
+
 	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
+	fmt.Printf("Peer Metadata Extension ID: %d\n", utMetadata)
 }

@@ -56,6 +56,8 @@ func (p Peer) Read() (event string, payload interface{}, err error) {
 		return "request", parseRequestMessage(message), nil
 	case 7:
 		return "piece", parsePieceMessage(message), nil
+	case 20:
+		return "extension-handshake", parseExtensionHandshake(message), nil
 	default:
 		return "", nil, fmt.Errorf("unknown message id: %d", id)
 	}
