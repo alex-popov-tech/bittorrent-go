@@ -46,6 +46,8 @@ func Dispatch(args []string) {
 		magnetInfo(args[1:])
 	case "magnet_download_piece":
 		magnetDownloadPiece(args[1:])
+	case "magnet_download":
+		magnetDownload(args[1:])
 
 	default:
 		fmt.Println("Unknown command: " + command)
@@ -177,6 +179,21 @@ func magnetDownloadPiece(args []string) {
 		os.Exit(1)
 	}
 	if err = t.Start([]int{pieceIndex}); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+}
+
+func magnetDownload(args []string) {
+	// magnet_download -o /tmp/sample <magnet_link>
+	outputFilepath := args[1]
+	magnetLink := args[2]
+	t, err := torrent.NewTorrentFromMagnet(magnetLink, outputFilepath)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	if err = t.Start(nil); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
