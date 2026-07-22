@@ -120,7 +120,7 @@ func (p *Peer) DownloadPiece(
 	// if no pieces - wait for bitfield
 	if p.piecesAvailable == nil {
 		for {
-			event, payload, err := peerNetwork.Read()
+			event, _, payload, err := peerNetwork.Read()
 			if err != nil {
 				return nil, false, fmt.Errorf("can't read from peer %s: %w", p.address, err)
 			}
@@ -143,7 +143,7 @@ func (p *Peer) DownloadPiece(
 			return nil, false, fmt.Errorf("can't send interested to peer %s: %w", p.address, err)
 		}
 		for {
-			event, _, err := peerNetwork.Read()
+			event, _, _, err := peerNetwork.Read()
 			if err != nil {
 				return nil, false, fmt.Errorf("can't read from peer %s: %w", p.address, err)
 			}
@@ -174,7 +174,7 @@ func (p *Peer) DownloadPiece(
 		}
 
 		for {
-			event, payload, err := peerNetwork.Read()
+			event, _, payload, err := peerNetwork.Read()
 			if err != nil {
 				return nil, false, fmt.Errorf("can't read from peer %s: %w", p.address, err)
 			}
@@ -222,7 +222,7 @@ func (p *Peer) Close() {
 
 func (p *Peer) waitForUnchoke() error {
 	for {
-		event, _, err := network.FromPeerConn(p.conn).Read()
+		event, _, _, err := network.FromPeerConn(p.conn).Read()
 		if err != nil {
 			return err
 		}

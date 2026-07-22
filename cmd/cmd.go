@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -41,6 +42,8 @@ func Dispatch(args []string) {
 		magnetParse(args[1:])
 	case "magnet_handshake":
 		magnetHandshake(args[1:])
+	case "magnet_info":
+		magnetInfo(args[1:])
 
 	default:
 		fmt.Println("Unknown command: " + command)
@@ -217,19 +220,144 @@ func magnetHandshake(args []string) {
 
 	utMetadata := 0
 	for {
-		event, payload, err := peer.Read()
+		event, _, payload, err := peer.Read()
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
 		if event == "extension-handshake" {
 			p := payload.(network.ExtensionHandshakePayload)
-			m := p.Extensions["m"].(map[string]interface{})
-			utMetadata = m["ut_metadata"].(int)
+			utMetadata = p.M.UtMetadata
 			break
 		}
 	}
 
 	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
 	fmt.Printf("Peer Metadata Extension ID: %d\n", utMetadata)
+}
+
+func magnetInfo(args []string) {
+	// $ ./your_program.sh magnet_info <magnet-link>
+	// Tracker URL: http://bittorrent-test-tracker.codecrafters.io/announce
+	// Length: 92063
+	// Info Hash: d69f91e6b2ae4c542468d1073a71d4ea13879a7f
+	// Piece Length: 32768
+	// Piece Hashes:
+	// 6e2275e604a0766656736e81ff10b55204ad8d35
+	// e876f67a2a8886e8f36b136726c30fa29703022d
+	// f00d937a0213df1982bc8d097227ad9e909acc17
+	url, _ := url.Parse(args[0])
+	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
+	fmt.Println("Tracker URL:", url.Query().Get("tr"))
+
+	trackerUrl := url.Query().Get("tr")
+	infoHash := url.Query().Get("xt")[9:]
+	infoHashBytes, err := hex.DecodeString(infoHash)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	_, peers, err := network.FromTracker(trackerUrl).DiscoverPeers(infoHashBytes, 6881, 0, 0, 1, 1)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	conn, peerId, err := network.FromPeerAddress(peers[0]).
+		Handshake(infoHashBytes, true)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	peer := network.FromPeerConn(conn)
+	defer conn.Close()
+
+	err = peer.ExtensionHandshake(map[string]byte{"ut_metadata": 1})
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	utMetadata := 0
+	metadataSize := 0
+	for {
+		event, _, payload, err := peer.Read()
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		if event == "extension-handshake" {
+			p := payload.(network.ExtensionHandshakePayload)
+			utMetadata = p.M.UtMetadata
+			metadataSize = p.MetadataSize
+			break
+		}
+	}
+
+	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
+	fmt.Printf("Peer Metadata Extension ID: %d\n", utMetadata)
+	fmt.Printf("Peer Metadata Size: %d\n", metadataSize)
+
+	acc := make([]byte, metadataSize)
+	pieces := (metadataSize + network.EXTENSION_METADATA_PIECE_SIZE - 1) / network.EXTENSION_METADATA_PIECE_SIZE
+	for i := range pieces {
+		err := peer.ExtensionMetadataPiece(byte(utMetadata), 0, i)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		for {
+			event, _, payload, err := peer.Read()
+			if err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+			if event == "extension-metadata-piece" {
+				// dict + raw bytes ( if msg_type == 1 ))
+				p := payload.([]byte)
+				parsed, pointer, err := bencode.Unmarshall(string(p), 0)
+				if err != nil {
+					fmt.Println(err)
+					os.Exit(1)
+				}
+				dict, ok := parsed.(map[string]interface{})
+				if !ok {
+					fmt.Printf("Expected dict, got %T\n", parsed)
+					continue
+				}
+				msgType, ok := dict["msg_type"].(int)
+				if !ok {
+					fmt.Printf("Expected msg_type to be int, got %T\n", dict["msg_type"])
+					continue
+				}
+				if msgType == 2 {
+					fmt.Printf("Peer does not have metadata piece %d\n", i)
+					os.Exit(1)
+				}
+				if msgType == 1 {
+					copy(acc[i*network.EXTENSION_METADATA_PIECE_SIZE:], p[pointer:])
+					break
+				}
+			}
+		}
+	}
+
+	expectedInfoHexHash := url.Query().Get("xt")[9:]
+
+	actualSum := sha1.Sum(acc)
+	actualInfoHexHash := hex.EncodeToString(actualSum[:])
+	if expectedInfoHexHash != actualInfoHexHash {
+		fmt.Printf("Expected info hash %s, got %s\n", expectedInfoHexHash, actualInfoHexHash)
+		os.Exit(1)
+	}
+
+	info, _, err := bencode.Unmarshall(string(acc), 0)
+	if err != nil {
+		fmt.Printf("Error unmarshalling info: %s\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Println("info", info)
+	// info map[length:79752 name:magnet2.gif piece length:262144 pieces: ׊U�؟�G{ĝ�����@��]
 }

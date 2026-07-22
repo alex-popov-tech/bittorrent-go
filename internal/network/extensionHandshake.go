@@ -39,19 +39,30 @@ func (p Peer) ExtensionHandshake(extensionsIdMap map[string]byte) error {
 	return nil
 }
 
+type M struct {
+	UtMetadata int
+}
+
 type ExtensionHandshakePayload struct {
-	ExtensionId byte
-	Extensions  map[string]interface{}
+	MetadataSize int
+	M            M
 }
 
 func parseExtensionHandshake(message []byte) ExtensionHandshakePayload {
-	extensionId := message[5]
+	// extensionId := message[5]
 	extensions, _, err := bencode.Unmarshall(string(message[6:]), 0)
 	if err != nil {
 		panic(fmt.Sprintf("can't unmarshall extensions: %v", err))
 	}
+
+	ms := extensions.(map[string]interface{})["metadata_size"].(int)
+	m := extensions.(map[string]interface{})["m"].(map[string]interface{})
+	utMetadata := m["ut_metadata"].(int)
+
 	return ExtensionHandshakePayload{
-		ExtensionId: extensionId,
-		Extensions:  extensions.(map[string]interface{}),
+		MetadataSize: ms,
+		M: M{
+			UtMetadata: utMetadata,
+		},
 	}
 }
