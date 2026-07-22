@@ -360,8 +360,11 @@ func magnetInfo(args []string) {
 	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
 	fmt.Println("Piece Length:", info.(map[string]interface{})["piece length"].(int))
 	fmt.Println("Piece Hashes:")
-	for _, hash := range info.(map[string]interface{})["pieces"].([]interface{}) {
-		fmt.Println(hash.(string))
+	hashes := info.(map[string]interface{})["pieces"].(string)
+	for i := 0; i < len(hashes); i += 20 {
+		shaBytes := hashes[i : i+20]
+		sha := hex.EncodeToString([]byte(shaBytes))
+		fmt.Println(sha)
 	}
 	// info map[length:79752 name:magnet2.gif piece length:262144 pieces: ׊U�؟�G{ĝ�����@��]
 	// Tracker URL: http://bittorrent-test-tracker.codecrafters.io/announce
