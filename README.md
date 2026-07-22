@@ -1,34 +1,142 @@
+<p align="center">
+  <img src="docs/banner.png" alt="bittorrent-go" width="820" />
+</p>
+
 [![progress-banner](https://backend.codecrafters.io/progress/bittorrent/3523ef3e-1f20-4202-a332-ff06be76f819)](https://app.codecrafters.io/users/alex-popov-tech?r=2qF)
 
-This is a starting point for Go solutions to the
-["Build Your Own BitTorrent" Challenge](https://app.codecrafters.io/courses/bittorrent/overview).
+# 🧲 BitTorrent Client in Go
 
-In this challenge, you’ll build a BitTorrent client that's capable of parsing a
-.torrent file and downloading a file from a peer. Along the way, we’ll learn
-about how torrent files are structured, HTTP trackers, BitTorrent’s Peer
-Protocol, pipelining and more.
+> A from-scratch BitTorrent client that parses `.torrent` files, talks to HTTP
+> trackers, and downloads real files from a peer swarm over the raw peer wire
+> protocol — including **magnet links**, where even the torrent metadata itself
+> is fetched from peers (BEP 9/10). No torrent libraries.
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+![Protocol](https://img.shields.io/badge/protocol-Peer%20Wire%2FTCP-1f6feb)
+![Encoding](https://img.shields.io/badge/encoding-bencode%20%2B%20SHA--1-8957e5)
+![Magnet](https://img.shields.io/badge/magnet-BEP%209%2F10%20ut__metadata-2ea44f)
 
-# Passing the first stage
+Built as the [CodeCrafters "Build Your Own BitTorrent"](https://app.codecrafters.io/courses/bittorrent/overview)
+challenge — completed end to end, including the full **magnet links extension**:
+extension handshakes and downloading the info dictionary from peers.
 
-The entry point for your BitTorrent implementation is in `app/main.go`. Study
-and uncomment the relevant code, then run the command below to execute the tests
-on our servers:
+---
 
-```sh
-codecrafters submit
+## ✨ What it does
+
+- **Bencode codec by hand** — parses and serializes all four types (strings,
+  integers, lists, dicts) straight from bytes; used for `.torrent` files,
+  tracker responses, and extension messages alike.
+- **Parses `.torrent` files** — announce URL, piece length, per-piece SHA-1
+  hashes, and the **info-hash** (SHA-1 of the re-bencoded info dict) that
+  identifies the torrent everywhere else.
+- **Talks to HTTP trackers** — announce request with info-hash, peer id, and
+  progress counters; decodes the compact `6-bytes-per-peer` response and
+  refreshes the swarm on the tracker's interval.
+- **Speaks the peer wire protocol** — the 68-byte handshake, then length-prefixed
+  messages: `choke`/`unchoke`, `interested`, `bitfield`, `request`, `piece`,
+  keep-alives.
+- **Downloads pieces in 16 KiB blocks** — requests blocks, reassembles them, and
+  SHA-1-verifies every piece against the torrent's hash before writing it at the
+  right offset.
+- **Downloads whole files concurrently** — a work-queue of pieces served by a
+  goroutine per peer, with peers joining/leaving as the tracker list refreshes
+  and failed pieces re-queued.
+- **Magnet links** — parses `magnet:?xt=urn:btih:…`, announces extension support
+  in the handshake, negotiates ids via the **extension handshake (BEP 10)**, and
+  fetches the info dict piece-by-piece over **`ut_metadata` (BEP 9)** — then
+  verifies it against the magnet's info-hash and downloads as usual.
+
+## 🧬 The wire, by hand
+
+Every peer message is a length-prefixed frame:
+
+```
+┌────────────────┬────────┬─────────────────────────┐
+│  length (u32)  │  id    │        payload          │
+└────────────────┴────────┴─────────────────────────┘
+  0 = keep-alive   0-3 choke/unchoke/(not)interested
+                   4 have · 5 bitfield · 6 request · 7 piece · 20 extended
 ```
 
-Time to move on to the next stage!
+With a magnet link there is no `.torrent` file — the metadata itself comes from
+a peer first:
 
-# Stage 2 & beyond
+```
+ 1. handshake        reserved[5] = 0x10                → peer supports extensions
+ 2. ext handshake    id 20 · ext 0 · {"m":{"ut_metadata":N}, "metadata_size":S}
+ 3. request          id 20 · ext N · {msg_type:0, piece:i}   × ceil(S / 16384)
+ 4. data             id 20 · ext N · {msg_type:1, piece:i} + <raw 16 KiB chunk>
+ 5. verify           SHA-1(all chunks) == info-hash from magnet link
+ 6. download         proceed exactly as if we had the .torrent file
+```
 
-Note: This section is for stages 2 and beyond.
+And a file piece is pulled block-by-block, then checked:
 
-1. Ensure you have `go (1.26)` installed locally
-1. Run `./your_program.sh` to run your program, which is implemented in
-   `app/main.go`.
-1. Run `codecrafters submit` to submit your solution to CodeCrafters. Test
-   output will be streamed to your terminal.
+```
+request {index, begin, length ≤ 16384}  ──▶  piece {index, begin, block}
+        └── repeat until piece complete ──▶  SHA-1(piece) == pieces[index] ?
+```
+
+## 🏗️ Architecture
+
+```
+bittorrent-go/
+├── app/
+│   └── main.go              # entry → cmd.Dispatch
+├── cmd/
+│   └── cmd.go               # one func per CLI command
+└── internal/
+    ├── bencode/             # bencode Marshall / Unmarshall
+    ├── torrentfile/         # .torrent + info-dict parsing, info-hash
+    ├── network/             # the wire: tracker announce, handshake,
+    │                        #   peer messages, extension protocol (BEP 10),
+    │                        #   ut_metadata messages (BEP 9)
+    └── torrent/             # orchestration: peer pool, piece work-queue,
+                             #   magnet metadata fetch, piece verify + save
+```
+
+Bytes flow **`network` (frames) → `torrent` (pieces + peers) → disk**, with
+`bencode`/`torrentfile` providing the encoding underneath.
+
+## ✅ Progress
+
+| Stage                          | Command                 | Status |
+|--------------------------------|-------------------------|:------:|
+| Decode bencode                 | `decode`                |   ✅   |
+| Parse torrent / info hash      | `info`                  |   ✅   |
+| Discover peers                 | `peers`                 |   ✅   |
+| Peer handshake                 | `handshake`             |   ✅   |
+| Download a piece               | `download_piece`        |   ✅   |
+| Download the whole file        | `download`              |   ✅   |
+| Parse magnet link              | `magnet_parse`          |   ✅   |
+| Extension handshake            | `magnet_handshake`      |   ✅   |
+| Fetch metadata from a peer     | `magnet_info`           |   ✅   |
+| Magnet: download a piece       | `magnet_download_piece` |   ✅   |
+| Magnet: download whole file    | `magnet_download`       |   ✅   |
+
+**Challenge completed** 🎉
+
+## 🚀 Run it
+
+Requires Go `1.26`.
+
+```sh
+# With a .torrent file
+./your_program.sh info sample.torrent
+./your_program.sh peers sample.torrent
+./your_program.sh download_piece -o /tmp/piece-0 sample.torrent 0
+./your_program.sh download -o /tmp/sample.txt sample.torrent
+
+# With a magnet link — no .torrent file needed
+./your_program.sh magnet_info "magnet:?xt=urn:btih:…&tr=…"
+./your_program.sh magnet_download_piece -o /tmp/piece-0 "magnet:?…" 0
+./your_program.sh magnet_download -o /tmp/sample "magnet:?…"
+```
+
+## 📚 Concepts explored
+
+Bencode · SHA-1 content addressing & info-hashes · HTTP tracker protocol ·
+the TCP peer wire protocol · piece/block pipelining · concurrent swarm
+downloads (goroutines + work queues) · the extension protocol (BEP 10) ·
+metadata exchange / `ut_metadata` (BEP 9) · magnet URIs.
