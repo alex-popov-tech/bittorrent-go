@@ -14,7 +14,11 @@ import (
 )
 
 type Torrent struct {
-	file           torrentfile.TorrentFile
+	trackerUrl string
+
+	info     torrentfile.Info
+	infoHash []byte
+
 	outputFilepath string
 
 	uploaded   atomic.Uint32
@@ -23,7 +27,26 @@ type Torrent struct {
 	peers []*Peer
 }
 
-func NewTorrent(torrentFilePath string, outputFilepath string) (*Torrent, error) {
+func NewTorrent(
+	trackerUrl string,
+	info torrentfile.Info,
+	infoHash []byte,
+	outputFilepath string,
+) (*Torrent, error) {
+	t := &Torrent{
+		trackerUrl:     trackerUrl,
+		info:           info,
+		infoHash:       infoHash,
+		outputFilepath: outputFilepath,
+		// TODO: maybe read file and see how much downloaded?
+		uploaded:   atomic.Uint32{},
+		downloaded: atomic.Uint32{},
+	}
+
+	return t, nil
+}
+
+func NewTorrentFromFile(torrentFilePath string, outputFilepath string) (*Torrent, error) {
 	fileb, err := os.ReadFile(torrentFilePath)
 	if err != nil {
 		return nil, fmt.Errorf("can't read torrent file: %w", err)
@@ -34,7 +57,9 @@ func NewTorrent(torrentFilePath string, outputFilepath string) (*Torrent, error)
 	}
 
 	t := &Torrent{
-		file:           tf,
+		trackerUrl:     tf.Announce,
+		info:           tf.Info,
+		infoHash:       tf.InfoSha,
 		outputFilepath: outputFilepath,
 		// TODO: maybe read file and see how much downloaded?
 		uploaded:   atomic.Uint32{},
@@ -49,7 +74,7 @@ func NewTorrent(torrentFilePath string, outputFilepath string) (*Torrent, error)
 func (t *Torrent) Start(piecesToDownload []int) error {
 	// TODO: add current state checking, if download is not from scratch
 	// for now just pretend we don't have anything
-	totalPiecesCount := len(t.file.Info.Pieces)
+	totalPiecesCount := len(t.info.Pieces)
 	if piecesToDownload == nil {
 		piecesToDownload = make([]int, totalPiecesCount)
 		for i := range piecesToDownload {
@@ -70,11 +95,11 @@ func (t *Torrent) Start(piecesToDownload []int) error {
 	defer stopPeersRefreshing()
 
 	for _, i := range piecesToDownload {
-		sha, _ := hex.DecodeString(t.file.Info.Pieces[i])
+		sha, _ := hex.DecodeString(t.info.Pieces[i])
 		// last piece might be short
-		length := t.file.Info.PieceLength
+		length := t.info.PieceLength
 		if i == totalPiecesCount-1 {
-			if l := t.file.Info.Length % t.file.Info.PieceLength; l != 0 {
+			if l := t.info.Length % t.info.PieceLength; l != 0 {
 				length = l
 			}
 		}
@@ -83,7 +108,7 @@ func (t *Torrent) Start(piecesToDownload []int) error {
 	downloadedThisSession := 0
 
 	for it := range results {
-		offset := int64(it.index) * int64(t.file.Info.PieceLength)
+		offset := int64(it.index) * int64(t.info.PieceLength)
 		// temporary for codecrafters: a single requested piece is written
 		// standalone, so it goes at the start of the output file
 		if len(piecesToDownload) == 1 {
@@ -141,11 +166,11 @@ func (t *Torrent) refreshPeers(
 ) (interval int, err error) {
 	uploaded := t.uploaded.Load()
 	downloaded := t.downloaded.Load()
-	left := uint32(t.file.Info.Length - int(t.downloaded.Load())*t.file.Info.PieceLength)
-	infoHash := t.file.InfoSha
-	piecesLength := len(t.file.Info.Pieces)
+	left := uint32(t.info.Length - int(t.downloaded.Load())*t.info.PieceLength)
+	infoHash := t.infoHash
+	piecesLength := len(t.info.Pieces)
 
-	interval, peersAddresses, err := network.FromTracker(t.file.Announce).DiscoverPeers(
+	interval, peersAddresses, err := network.FromTracker(t.trackerUrl).DiscoverPeers(
 		infoHash, 6881, uploaded, downloaded, left, 1,
 	)
 	if err != nil {

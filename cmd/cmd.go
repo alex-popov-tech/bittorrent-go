@@ -138,7 +138,7 @@ func downloadPiece(args []string) {
 	outputFilepath := args[1]
 	torrentFilePath := args[2]
 	pieceIndex, _ := strconv.Atoi(args[3])
-	t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+	t, err := torrent.NewTorrentFromFile(torrentFilePath, outputFilepath)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -153,7 +153,7 @@ func download(args []string) {
 	// download -o /tmp/test.txt sample.torrent
 	outputFilepath := args[1]
 	torrentFilePath := args[2]
-	t, err := torrent.NewTorrent(torrentFilePath, outputFilepath)
+	t, err := torrent.NewTorrentFromFile(torrentFilePath, outputFilepath)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
