@@ -247,8 +247,6 @@ func magnetInfo(args []string) {
 	// e876f67a2a8886e8f36b136726c30fa29703022d
 	// f00d937a0213df1982bc8d097227ad9e909acc17
 	url, _ := url.Parse(args[0])
-	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
-	fmt.Println("Tracker URL:", url.Query().Get("tr"))
 
 	trackerUrl := url.Query().Get("tr")
 	infoHash := url.Query().Get("xt")[9:]
@@ -264,7 +262,7 @@ func magnetInfo(args []string) {
 		os.Exit(1)
 	}
 
-	conn, peerId, err := network.FromPeerAddress(peers[0]).
+	conn, _, err := network.FromPeerAddress(peers[0]).
 		Handshake(infoHashBytes, true)
 	if err != nil {
 		fmt.Println(err)
@@ -294,10 +292,6 @@ func magnetInfo(args []string) {
 			break
 		}
 	}
-
-	fmt.Printf("Peer ID: %s\n", hex.EncodeToString(peerId))
-	fmt.Printf("Peer Metadata Extension ID: %d\n", utMetadata)
-	fmt.Printf("Peer Metadata Size: %d\n", metadataSize)
 
 	acc := make([]byte, metadataSize)
 	pieces := (metadataSize + network.EXTENSION_METADATA_PIECE_SIZE - 1) / network.EXTENSION_METADATA_PIECE_SIZE
@@ -360,4 +354,22 @@ func magnetInfo(args []string) {
 
 	fmt.Println("info", info)
 	// info map[length:79752 name:magnet2.gif piece length:262144 pieces: ׊U�؟�G{ĝ�����@��]
+
+	fmt.Println("Tracker URL:", url.Query().Get("tr"))
+	fmt.Println("Length:", info.(map[string]interface{})["length"].(int))
+	fmt.Println("Info Hash:", url.Query().Get("xt")[9:])
+	fmt.Println("Piece Length:", info.(map[string]interface{})["piece length"].(int))
+	fmt.Println("Piece Hashes:")
+	for _, hash := range info.(map[string]interface{})["pieces"].([]interface{}) {
+		fmt.Println(hash.(string))
+	}
+	// info map[length:79752 name:magnet2.gif piece length:262144 pieces: ׊U�؟�G{ĝ�����@��]
+	// Tracker URL: http://bittorrent-test-tracker.codecrafters.io/announce
+	// Length: 92063
+	// Info Hash: d69f91e6b2ae4c542468d1073a71d4ea13879a7f
+	// Piece Length: 32768
+	// Piece Hashes:
+	// 6e2275e604a0766656736e81ff10b55204ad8d35
+	// e876f67a2a8886e8f36b136726c30fa29703022d
+	// f00d937a0213df1982bc8d097227ad9e909acc17
 }
